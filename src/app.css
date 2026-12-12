@@ -796,12 +796,12 @@ input[type="file"] {
 
 .calculation_controls {
     display: flex;
-    flex-flow: row;
+    flex-flow: wrap;
     gap: 10px;
 }
 
 .calculation_controls * {
-    margin: auto;
+    margin: 0 auto 0 0;
 }
 
 @media screen and (max-width: 768px) {

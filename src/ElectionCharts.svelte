@@ -590,12 +590,14 @@
 <section class="calculation_logic_section">
     <div class="calculation_controls">
         {#if districtCalculations.length > 0}
-            <label for="calculation_district">Wahlkreis:</label>
-            <select id="calculation_district" bind:value={selectedDistrict} class="district_select">
-                {#each districtCalculations as district}
-                    <option value={district.name}>{district.name}</option>
-                {/each}
-            </select>
+            <div>
+                <label for="calculation_district">Wahlkreis:</label>
+                <select id="calculation_district" bind:value={selectedDistrict} class="district_select">
+                    {#each districtCalculations as district}
+                        <option value={district.name}>{district.name}</option>
+                    {/each}
+                </select>
+            </div>
         {/if}
 
         {#if electionState.apportionmentMethod !== ApportionmentMethods.HARE_NIEMEYER}
