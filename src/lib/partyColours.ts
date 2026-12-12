@@ -28,7 +28,8 @@ export const PartyColours = {
     "Familie": "rgb(255, 102, 0)",
     "PIRATEN": "rgb(255, 130, 10)",
     "PDF": "rgb(245, 166, 18)",
-    "SSW": "rgb(0, 60, 143)"
+    "SSW": "rgb(0, 60, 143)",
+    "BIW": "rgb(0, 90, 176)"
   },
   "NL": {
     "PVV": "rgb(0, 0, 138)",
