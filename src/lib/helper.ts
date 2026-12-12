@@ -23,6 +23,19 @@ export function getTwoThirdsMajority(mandateCount: number) {
     return Math.ceil((mandateCount / 3 * 2));
 }
 
+export function estimateDistrictVoteShares(
+    globalVoteShares: Record<string, number>,
+    historicalDistrictMultipliers: Record<string, number>
+) {
+    return Object.fromEntries(
+        Object.entries(historicalDistrictMultipliers).map(([party, multiplier]) => {
+            const globalShare = globalVoteShares[party] ?? 0;
+            const estimatedShare = globalShare * (Number.isFinite(multiplier) ? multiplier : 1);
+            return [party, Math.min(100, Math.max(0, estimatedShare))];
+        })
+    );
+}
+
 export function generateElectionStructs(input, countryCode?) {
 	const { partyOrder, mandateOrder, parties } = input;
 

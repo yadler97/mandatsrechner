@@ -4,7 +4,7 @@
     import { onMount } from 'svelte';
 
     import { ApportionmentMethods, dhondt, saintelague, hareniemeyer } from '$lib/apportionmentMethods';
-    import { formatDate, getMajority, getTwoThirdsMajority, getYear } from '$lib/helper';
+    import { estimateDistrictVoteShares, formatDate, getMajority, getTwoThirdsMajority, getYear } from '$lib/helper';
     import { getTransColour, PartyColoursEU } from '$lib/partyColours';
     import { EUGroupNames, EUGroups } from '$lib/euGroups';
 	import { createBarChartOptions, createMajorityChartOptions, createMandateChartOptions } from './chartOptions';
@@ -32,16 +32,94 @@
     let others = $state();
     let calculationHistory = $state([]);
     let eligibleIndices = $state([]);
+    let calculationDatasets = $state([]);
+    let selectedDistrict = $state('');
+    let districtCalculations = $derived.by(() => {
+        const districts = electionState.data?.electoralDistricts;
+        if (!districts) return [];
 
-    let calcResult = $derived(calcMandates(
-        electionState.voteData.datasets
-    ));
+        const globalVoteShares = Object.fromEntries(
+            electionState.data.partyOrder.map((party) => {
+                const dataset = electionState.voteData.datasets.find((item) => item.label === party);
+                return [party, dataset?.data[dataset.index] ?? 0];
+            })
+        );
+
+        return Object.entries(districts).map(([name, district]) => {
+            const historicalDistrictMultipliers = Object.fromEntries(
+                Object.entries(district.partyResults).map(([party, result]) => {
+                    const historicalGlobalShare = electionState.data.parties[party]?.votes ?? 0;
+                    return [
+                        party,
+                        historicalGlobalShare > 0 ? result.votes / historicalGlobalShare : 1
+                    ];
+                })
+            );
+            const estimatedShares = estimateDistrictVoteShares(
+                globalVoteShares,
+                historicalDistrictMultipliers
+            );
+            const datasets = electionState.voteData.datasets
+                .filter((party) => district.partyResults[party.label] !== undefined)
+                .map((party) => {
+                    return {
+                        ...party,
+                        index: 0,
+                        data: [estimatedShares[party.label]],
+                        reservedSeats: undefined
+                    };
+                });
+            const result = calcMandates(datasets, district.mandateCount);
+
+            return { name, datasets, ...result };
+        });
+    });
+    let activeDistrictCalculation = $derived(
+        districtCalculations.find((district) => district.name === selectedDistrict)
+    );
+
+    let calcResult = $derived.by(() => {
+        if (districtCalculations.length === 0) {
+            return {
+                ...calcMandates(electionState.voteData.datasets),
+                calculationDatasets: electionState.voteData.datasets
+            };
+        }
+
+        const mandatesByParty = new Array(electionState.voteData.datasets.length).fill(0);
+        districtCalculations.forEach((district) => {
+            district.datasets.forEach((party, index) => {
+                const partyIndex = electionState.voteData.datasets.findIndex(
+                    (voteDataset) => voteDataset.label === party.label
+                );
+                mandatesByParty[partyIndex] += district.mandates[index] ?? 0;
+            });
+        });
+
+        return {
+            mandates: mandatesByParty,
+            others: 100 - electionState.voteData.datasets.reduce(
+                (sum, party) => sum + (party.data[party.index] ?? 0),
+                0
+            ),
+            eligibleIndices: activeDistrictCalculation?.eligibleIndices ?? [],
+            history: activeDistrictCalculation?.history ?? [],
+            calculationDatasets: activeDistrictCalculation?.datasets ?? []
+        };
+    });
 
     $effect(() => {
         mandates = calcResult.mandates;
         others = calcResult.others;
         eligibleIndices = calcResult.eligibleIndices;
         calculationHistory = calcResult.history;
+        calculationDatasets = calcResult.calculationDatasets;
+    });
+
+    $effect(() => {
+        if (districtCalculations.length > 0 && !districtCalculations.some((district) => district.name === selectedDistrict)) {
+            selectedDistrict = districtCalculations[0].name;
+        }
     });
 
     let filteredData = $derived.by(() => {
@@ -126,7 +204,7 @@
     let divisorGrid = $state([]);
     let lowestWinningQuotient = $state(0);
 
-    function calcMandates(dataset) {
+    function calcMandates(dataset, mandateCount = electionState.mandateCount) {
         const filteredParties = dataset.filter(party => party.order !== 2);
 
         const totalVotesInDataset = filteredParties.reduce((sum, party) => {
@@ -147,7 +225,7 @@
 
         const reservedParties = dataset.filter(p => p.reservedSeats !== undefined && p.order != 2);
         const totalReservedSeats = reservedParties.reduce((sum, p) => sum + p.reservedSeats, 0);
-        const nonReservedMandateCount = electionState.mandateCount - totalReservedSeats;
+        const nonReservedMandateCount = mandateCount - totalReservedSeats;
 
         let eligibleShares = currentIndices.map(idx => dataset[idx].data[dataset[idx].index]);
         let finalMandates = new Array(filteredParties.length).fill(0);
@@ -187,9 +265,12 @@
             calculationHistory[calculationHistory.length - 1].winnerIdx
         ];
 
-        const maxSeats = Math.max(...mandates) + 1;
+        const districtMandates = districtCalculations.length > 0
+            ? activeDistrictCalculation?.mandates ?? []
+            : mandates;
+        const maxSeats = Math.max(0, ...districtMandates) + 1;
         const currentShares = eligibleIndices.map(idx =>
-            electionState.voteData.datasets[idx].data[electionState.voteData.datasets[idx].index]
+            calculationDatasets[idx].data[calculationDatasets[idx].index]
         );
 
         divisorGrid = Array.from({ length: maxSeats }, (_, i) => {
@@ -507,16 +588,27 @@
 
 <h2>Berechnungsschritte</h2>
 <section class="calculation_logic_section">
-    {#if electionState.apportionmentMethod !== ApportionmentMethods.HARE_NIEMEYER}
-        <div class="toggle-group">
-            <button class:active={tableView === 'rounds'} onclick={() => tableView = 'rounds'}>
-                Runden-Ansicht
-            </button>
-            <button class:active={tableView === 'divisors'} onclick={() => tableView = 'divisors'}>
-                Divisor-Tabelle
-            </button>
-        </div>
-    {/if}
+    <div class="calculation_controls">
+        {#if districtCalculations.length > 0}
+            <label for="calculation_district">Wahlkreis:</label>
+            <select id="calculation_district" bind:value={selectedDistrict} class="district_select">
+                {#each districtCalculations as district}
+                    <option value={district.name}>{district.name}</option>
+                {/each}
+            </select>
+        {/if}
+
+        {#if electionState.apportionmentMethod !== ApportionmentMethods.HARE_NIEMEYER}
+            <div class="toggle-group">
+                <button class:active={tableView === 'rounds'} onclick={() => tableView = 'rounds'}>
+                    Runden-Ansicht
+                </button>
+                <button class:active={tableView === 'divisors'} onclick={() => tableView = 'divisors'}>
+                    Divisor-Tabelle
+                </button>
+            </div>
+        {/if}
+    </div>
 
     <div class="table_wrapper">
         <table>
@@ -529,11 +621,11 @@
                             {tableView === 'rounds' ? 'Mandat' : 'Divisor'}
                         {/if}
                     </th>
-                    {#each eligibleIndices.filter(idx => electionState.voteData.datasets[idx]) as idx}
+                    {#each eligibleIndices.filter(idx => calculationDatasets[idx]) as idx}
                         <th>
                             <div class="party-header">
-                                <span class="color-bar" style="background-color: {electionState.voteData.datasets[idx].backgroundColor}"></span>
-                                <span class="party-label">{ electionState.voteData.datasets[idx].label }</span>
+                                <span class="color-bar" style="background-color: {calculationDatasets[idx].backgroundColor}"></span>
+                                <span class="party-label">{ calculationDatasets[idx].label }</span>
                             </div>
                         </th>
                     {/each}

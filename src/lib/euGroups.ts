@@ -73,6 +73,16 @@ export const EUGroups = {
     'KD': 'EPP',
     'MP': 'G/EFA',
     'L': 'RE'
+  },
+  'FI': {
+    'KOK': 'EPP',
+    'PS': 'ECR',
+    'SDP': 'S&D',
+    'KESK': 'RE',
+    'VAS': 'Left',
+    'VIHR': 'G/EFA',
+    'RKP': 'RE',
+    'KD': 'EPP'
   }
 };
 

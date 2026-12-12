@@ -36,20 +36,6 @@
     	note: data.note || ''
     });
 
-    $effect.pre(() => {
-        const params = new URLSearchParams(window.location.search);
-        const v = params.get('v');
-        if (v) {
-            const voteArray = v.split(',').map(Number);
-            voteArray.forEach((votes, i) => {
-                if (electionState.data.datasets[i]) {
-                    const idx = electionState.data.datasets[i].index;
-                    electionState.data.datasets[i].data[idx] = votes;
-                }
-            });
-        }
-    });
-
     $effect(() => {
         // Re-run generator whenever the route's `data` prop changes
         const freshPrevious = generateElectionStructs(data.data, data.countryCode);
@@ -59,6 +45,22 @@
         previousMandateData.datasets = freshPrevious.mandateData.datasets;
 
         const freshCurrent = generateElectionStructs(data.data, data.countryCode);
+        const voteParam = $page.url.searchParams.get('v');
+        if (voteParam !== null) {
+            const voteArray = voteParam.split(',').map(Number);
+            const isValidVoteArray = voteArray.length === freshCurrent.voteData.datasets.length
+                && voteArray.every((votes) => Number.isFinite(votes) && votes >= 0 && votes <= 100);
+
+            if (isValidVoteArray) {
+                freshCurrent.voteData.datasets.forEach((dataset, index) => {
+                    dataset.data[dataset.index] = voteArray[index];
+                });
+            } else {
+                console.warn('Ignoring invalid share-link vote data.');
+            }
+        }
+
+        electionState.data = data.data;
         electionState.name = data.name;
         electionState.voteData = freshCurrent.voteData;
         electionState.mandateData = freshCurrent.mandateData;

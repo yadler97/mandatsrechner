@@ -794,6 +794,16 @@ input[type="file"] {
     color: var(--text-color);
 }
 
+.calculation_controls {
+    display: flex;
+    flex-flow: row;
+    gap: 10px;
+}
+
+.calculation_controls * {
+    margin: auto;
+}
+
 @media screen and (max-width: 768px) {
     header {
         p {

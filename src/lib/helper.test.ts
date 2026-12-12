@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { formatDate, generateElectionStructs, getMajority, getTwoThirdsMajority } from './helper';
+import { estimateDistrictVoteShares, formatDate, generateElectionStructs, getMajority, getTwoThirdsMajority } from './helper';
 
 describe('formatDate', () => {
     it('should return "Kein Datum" if input is an empty array', () => {
@@ -46,6 +46,22 @@ describe('getTwoThirdsMajority', () => {
     it('should handle small seat counts', () => {
         expect(getTwoThirdsMajority(3)).toBe(2);
         expect(getTwoThirdsMajority(1)).toBe(1);
+    });
+});
+
+describe('estimateDistrictVoteShares', () => {
+    it('scales current global vote shares by historic district multipliers', () => {
+        expect(estimateDistrictVoteShares(
+            { A: 30, B: 10 },
+            { A: 2, B: 0.5 }
+        )).toEqual({ A: 60, B: 5 });
+    });
+
+    it('keeps estimated district shares between 0 and 100', () => {
+        expect(estimateDistrictVoteShares(
+            { A: 0, B: 80 },
+            { A: 1, B: 2 }
+        )).toEqual({ A: 0, B: 100 });
     });
 });
 
